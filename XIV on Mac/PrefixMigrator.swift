@@ -9,6 +9,8 @@ import Foundation
 
 class PrefixMigrator {
     static func migratePrefixIfNeeded() -> Bool {
+        updateGraphicsDLLs()
+
         // Do we need to do anything? If there's a "game" folder in our prefix, then we need to migrate.
         let oldGameDirectory: URL = Util.applicationSupport
             .appendingPathComponent("game/", isDirectory: true)
@@ -179,6 +181,35 @@ class PrefixMigrator {
 
         Log.information("Prefix Migration: Migration Complete.")
         return true
+    }
+
+    private static func updateGraphicsDLLs() {
+        let fileManager = FileManager.default
+        let system32 = Wine.prefix.appendingPathComponent(
+            "drive_c/windows/system32")
+        let builtinDirectory = Wine.wineDllURL.appendingPathComponent(
+            "x86_64-windows")
+
+        for dllName in ["d3d11.dll", "dxgi.dll"] {
+            let prefixDLL = system32.appendingPathComponent(dllName)
+            let builtinDLL = builtinDirectory.appendingPathComponent(dllName)
+            guard
+                fileManager.fileExists(atPath: prefixDLL.path),
+                fileManager.fileExists(atPath: builtinDLL.path)
+            else { continue }
+
+            do {
+                try fileManager.removeItem(at: prefixDLL)
+                try fileManager.copyItem(at: builtinDLL, to: prefixDLL)
+                Log.debug(
+                    "Prefix Migration: Updated DLL \(prefixDLL.path)"
+                )
+            } catch {
+                Log.error(
+                    "Prefix Migration: Failed to update \(prefixDLL.path): \(error.localizedDescription)"
+                )
+            }
+        }
     }
 
     static func migrateWineRegistrySettings() {
