@@ -169,7 +169,7 @@ struct BenchmarkView: View {
                 refreshCharacters()
             }
             do {
-                try await backgroundWork { GraphicsInstaller.ensureBackend() }
+                try await backgroundWork { try GraphicsInstaller.ensureBackend() }
                 if let result = try await Benchmark.launchFrom(
                     folder: folder, options: options, setDefaults: defaults)
                 {

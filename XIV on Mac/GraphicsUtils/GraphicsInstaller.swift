@@ -62,7 +62,8 @@ enum GraphicsInstaller {
         }
     }
 
-    static func ensureBackend() {
+    static func ensureBackend() throws {
+        try Dxmt.migrateLegacyDLLs()
         install(dll: d3dcompilerDll)
     }
 }

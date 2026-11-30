@@ -295,7 +295,7 @@ final class LauncherModel: ObservableObject {
                     throw FFXIVLoginError.noInstall
                 }
                 let result = try await backgroundWork {
-                    GraphicsInstaller.ensureBackend()
+                    try GraphicsInstaller.ensureBackend()
                     if Frontier.loginMaintenance {
                         throw FFXIVLoginError.maintenance
                     }
