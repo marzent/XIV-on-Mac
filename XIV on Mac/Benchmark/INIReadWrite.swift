@@ -92,6 +92,11 @@ public class INIFile {
         sectionOrder.append(newSection.name)
         sections[newSection.name] = newSection
     }
+
+    public func removeSection(name: String) {
+        sectionOrder.removeAll { $0 == name }
+        sections[name] = nil
+    }
 }
 
 public class INIFileSection {

@@ -333,14 +333,17 @@ enum Benchmark {
                 screenMode = String(
                     FFXIVCFGDisplay_ScreenMode.Borderless.rawValue)
                 // It's not actually important to set these in Borderless, but if you don't it displays lies.
-                if let mainScreenFrame = await MainActor.run(body: {
-                    NSScreen.main?.frame
+                // Wine puts the borderless window on the primary display (the one with the menu bar),
+                // which is screens.first. NSScreen.main is whichever screen has the key window, so
+                // with XIV on Mac on another display it would report that display's size instead.
+                if let (frame, scale) = await MainActor.run(body: {
+                    NSScreen.screens.first.map {
+                        ($0.frame, $0.backingScaleFactor)
+                    }
                 }) {
-                    let retina: Bool = Wine.retina
-                    screenWidth = String(
-                        Int(mainScreenFrame.width) * (retina ? 2 : 1))
-                    screenHeight = String(
-                        Int(mainScreenFrame.height) * (retina ? 2 : 1))
+                    let factor: CGFloat = Wine.retina ? scale : 1
+                    screenWidth = String(Int(frame.width * factor))
+                    screenHeight = String(Int(frame.height * factor))
                 }
             }
             evnSection.setValue(key: "SCREENWIDTH_DX11", value: screenWidth)
