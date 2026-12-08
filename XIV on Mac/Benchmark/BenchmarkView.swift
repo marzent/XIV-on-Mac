@@ -22,7 +22,7 @@ struct BenchmarkView: View {
     @State private var notice: AppNotice?
 
     private var benchmarkVersion: BenchmarkVersion {
-        if Util.isPreview { return .dawntrail }
+        if Util.isPreview { return .evercold }
         return Benchmark.benchmarkVersion()
     }
 
@@ -65,7 +65,7 @@ struct BenchmarkView: View {
                     }
                     Toggle("BENCHMARK_SET_DEFAULTS", isOn: $setDefaults)
                 }
-                if benchmarkVersion == .dawntrail && benchMode == .benchmark {
+                if benchmarkVersion.supportsCasting && benchMode == .benchmark {
                     SettingsSection(
                         title: "BENCHMARK_CHARACTER_APPEARANCE",
                         symbol: "person.crop.rectangle"
@@ -163,10 +163,16 @@ struct BenchmarkView: View {
         options.mode = benchMode
         let folder = URL(fileURLWithPath: benchmarkFolder)
         let defaults = setDefaults
+        let pickUpCasting =
+            options.mode == .characterCreator
+            && benchmarkVersion.supportsCasting
         Task {
             defer {
                 benchmarkRunning = false
                 refreshCharacters()
+                if pickUpCasting {
+                    applyCastingSelection(folder: folder)
+                }
             }
             do {
                 try await backgroundWork { GraphicsInstaller.ensureBackend() }
@@ -179,6 +185,22 @@ struct BenchmarkView: View {
                 notice = AppNotice(
                     "BENCHMARK_TITLE", error.localizedDescription)
             }
+        }
+    }
+
+    // Show the saved character and costume chosen in the character creator in our pickers
+    private func applyCastingSelection(folder: URL) {
+        let casting = Benchmark.castingSelection(folder: folder)
+        if let slot = casting.slot {
+            if slot == 0 {
+                // The default appearance: the benchmark's built-in hero character.
+                selectedAppearanceSlot = nil
+            } else if availableCharacters.contains(where: { $0.id == slot }) {
+                selectedAppearanceSlot = slot
+            }
+        }
+        if let costume = casting.costume {
+            chosenCostume = costume
         }
     }
 }

@@ -182,16 +182,15 @@ struct CharacterDataSlot: Identifiable, Comparable {
         if let fileHandle: FileHandle = try? FileHandle(forReadingFrom: path) {
             try? fileHandle.seek(toOffset: 0x10)  // Start of appearance section
             if let rawCharacterData: Data = try? fileHandle.read(
-                upToCount: MemoryLayout<CharacterAppearanceDataRaw>.size)
+                upToCount: MemoryLayout<CharacterAppearanceDataRaw>.size),
+                rawCharacterData.count
+                    == MemoryLayout<CharacterAppearanceDataRaw>.size
             {
-                // Get the attributes
-                let byteArray: [UInt8] = rawCharacterData.map { $0 }
+                // Get the attributes. Copy the value out while the buffer is still valid
                 let rawCharacter: CharacterAppearanceDataRaw =
-                    byteArray.withUnsafeBufferPointer {
-                        ($0.baseAddress!.withMemoryRebound(
-                            to: CharacterAppearanceDataRaw.self, capacity: 1
-                        ) { $0 })
-                    }.pointee
+                    rawCharacterData.withUnsafeBytes {
+                        $0.loadUnaligned(as: CharacterAppearanceDataRaw.self)
+                    }
                 appearanceData = CharacterAppearanceData(rawData: rawCharacter)
 
                 // Get the name/comment, if any
@@ -200,8 +199,7 @@ struct CharacterDataSlot: Identifiable, Comparable {
                     upToCount: 212)  // Files are only 212 bytes total.
                 {
                     var characterName: String = ""
-                    for byteNum in 0...characterData.count {
-                        let oneByte: UInt8 = characterData[byteNum]
+                    for oneByte in characterData {
                         if oneByte == 0 { break }
                         characterName.append(String(UnicodeScalar(oneByte)))
                     }

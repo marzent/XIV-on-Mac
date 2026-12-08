@@ -108,7 +108,7 @@ struct CharacterDataImportView: View {
                             "BENCHMARK_SLOT_DELETE_BUTTON", role: .destructive
                         ) { confirmingDelete = true }
                         .disabled(selectedTarget?.path == nil)
-                        if Benchmark.benchmarkVersion() == .dawntrail {
+                        if Benchmark.benchmarkVersion().supportsCasting {
                             Button("BENCHMARK_SLOT_EXPORT_BUTTON") {
                                 if let character = selectedTarget {
                                     Benchmark.exportCharacterData(
@@ -144,19 +144,18 @@ struct CharacterDataImportView: View {
                 Text("BENCHMARK_DISCORD_BLURB").font(.caption).foregroundStyle(
                     .secondary)
             }
-            HStack {
-                KwehView(chocoWalkUnits: 5, chocoFence: 70).frame(
-                    width: 160, height: 48
-                ).clipped()
-                    .onTapGesture {
-                        discordCrew = true
-                        state.loadSourceFromDiscordTeam()
-                        sourceSelection = nil
-                    }.accessibilityLabel("Chocobo").accessibilityHint(
-                        "Show the XIV on Mac team’s characters")
-                Spacer()
+            // The Chocobo roams the whole width of the window, behind the Done button.
+            ZStack(alignment: .bottomTrailing) {
+                KwehView(chocoWalkUnits: 15, chocoSize: 96) {
+                    discordCrew = true
+                    state.loadSourceFromDiscordTeam()
+                    sourceSelection = nil
+                }
+                .accessibilityHint("Show the XIV on Mac team’s characters")
+                .frame(height: 96)
                 Button("BUTTON_DONE") { dismiss() }.xomPrimaryButton()
                     .keyboardShortcut(.defaultAction)
+                    .padding(.bottom, 12)
             }
         }
         .padding(28).notice($notice)

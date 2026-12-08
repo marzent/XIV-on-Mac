@@ -87,7 +87,7 @@ Aktiviere dies auf Nicht-Retina-Displays nur, wenn du Bildschirmfotos aufnehmen 
 
 "SELECT_BENCHMARK_PATH_PANEL_MESSAGE" = "Bitte wähle den FFXIV Benchmark Installationsort";
 "BENCHMARK_TITLE" = "FINAL FANTASY XIV Benchmark";
-"SELECT_BENCHMARK_PATH_ERROR_INFORMATIVE" = "Das Verzeichnis, das du für den Spiel-Benchmark gewählt hast, scheint nicht gültig zu sein.\n Es sollte \"ffxiv-endwalker-bench.exe\" und den Ordner \"game\" enthalten.";
+"SELECT_BENCHMARK_PATH_ERROR_INFORMATIVE" = "Das Verzeichnis, das du für den Spiel-Benchmark gewählt hast, scheint nicht gültig zu sein.\n Es sollte \"ffxiv-evercold-bench.exe\" und den Ordner \"game\" enthalten.";
 "BENCHMARK_RESULT" = "Ergebnis: %@\nDurchschnittliche FPS: %@";
 
 "PATCH_INSTALLATION_WAITING" = "Warte auf Fertigstellung des Downloads...";
