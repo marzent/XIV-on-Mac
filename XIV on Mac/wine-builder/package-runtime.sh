@@ -6,6 +6,17 @@ targetDir="../wine"
 overridesDir="overrides"
 receipt="packaged-nix-output"
 
+# Wrap the build's loader in the game app bundle
+scriptDir="$(cd "$(dirname "$0")" && pwd)"
+make_game_bundle() {
+    local status=$?
+    if [[ $status -eq 0 ]]; then
+        "$scriptDir/make-game-bundle.sh" "$scriptDir/../wine" || exit 1
+    fi
+    exit $status
+}
+trap make_game_bundle EXIT
+
 if [[ ! -d $sourceDir ]]; then
     echo "warning: Nix build did not succeed. No runtime to package."
     cd "$PROJECT_DIR"/XIV\ on\ Mac/
