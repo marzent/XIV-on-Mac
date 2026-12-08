@@ -193,10 +193,24 @@ struct CharacterDataSlot: Identifiable, Comparable {
                     }
                 appearanceData = CharacterAppearanceData(rawData: rawCharacter)
 
+                var version: UInt8 = 8 // Fallback to Dawntrail
+                var characterNameOffset: UInt64 = 0x30 // Where user name starts
+                var fileMaxOffset = 212 // Size of a valid character data file
+                
+                try? fileHandle.seek(toOffset: 0x4)
+                if let versionData: Data = try? fileHandle.read(upToCount: 1) {
+                    version = versionData[0];
+                }
+                
+                if version >= 9 { // Evercold character appearance data is 32 bytes larger
+                    characterNameOffset = 0x50
+                    fileMaxOffset = 244
+                }
+                
                 // Get the name/comment, if any
-                try? fileHandle.seek(toOffset: 0x30)  // User name starts 48 bytes in
+                try? fileHandle.seek(toOffset: characterNameOffset)
                 if let characterData: Data = try? fileHandle.read(
-                    upToCount: 212)  // Files are only 212 bytes total.
+                    upToCount: fileMaxOffset)
                 {
                     var characterName: String = ""
                     for oneByte in characterData {
