@@ -90,7 +90,7 @@ Ne l'activez pas sur les écrans autres que écrans Retina, sauf à des fins de 
 
 "SELECT_BENCHMARK_PATH_PANEL_MESSAGE" = "Merci de sélectionner l'emplacement du benchmark FF XIV.";
 "BENCHMARK_TITLE" = "FINAL FANTASY XIV benchmark";
-"SELECT_BENCHMARK_PATH_ERROR_INFORMATIVE" = "Le dossier que vous avez sélectionné pour le benchmark FF XIV ne semble pas valide.\n Il devrait contenir \"ffxiv-endwalker-bench.exe\" et un dossier \"game\"";
+"SELECT_BENCHMARK_PATH_ERROR_INFORMATIVE" = "Le dossier que vous avez sélectionné pour le benchmark FF XIV ne semble pas valide.\n Il devrait contenir \"ffxiv-evercold-bench.exe\" et un dossier \"game\"";
 "BENCHMARK_RESULT" = "Score: %@\nFPS moyens: %@";
 
 "PATCH_INSTALLATION_WAITING" = "Attente de la fin du téléchargement…";

@@ -89,7 +89,7 @@
 
 "SELECT_BENCHMARK_PATH_PANEL_MESSAGE" = "請選擇 FFXIV 效能測試位置";
 "BENCHMARK_TITLE" = "FINAL FANTASY XIV 效能測試";
-"SELECT_BENCHMARK_PATH_ERROR_INFORMATIVE" = "您為遊戲效能測試選擇的資料夾似乎無效。\n 它應該包含「ffxiv-endwalker-bench.exe」和「game\」資料夾";
+"SELECT_BENCHMARK_PATH_ERROR_INFORMATIVE" = "您為遊戲效能測試選擇的資料夾似乎無效。\n 它應該包含「ffxiv-evercold-bench.exe」和「game\」資料夾";
 "BENCHMARK_RESULT" = "分數：%@\n平均 FPS： %@";
 
 "PATCH_INSTALLATION_WAITING" = "等待下載完成…";

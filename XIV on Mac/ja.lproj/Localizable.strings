@@ -92,7 +92,7 @@
 
 "SELECT_BENCHMARK_PATH_PANEL_MESSAGE" = "FF14のベンチマークフォルダを選択";
 "BENCHMARK_TITLE" = "FINAL FANTASY XIVベンチマーク";
-"SELECT_BENCHMARK_PATH_ERROR_INFORMATIVE" = "選択されたフォルダはベンチマークのフォルダではないようです。\n 「ffxiv-endwalker-bench.exe」と「game」が含まれるフォルダを選択してください。";
+"SELECT_BENCHMARK_PATH_ERROR_INFORMATIVE" = "選択されたフォルダはベンチマークのフォルダではないようです。\n 「ffxiv-evercold-bench.exe」と「game」が含まれるフォルダを選択してください。";
 "BENCHMARK_RESULT" = "SCORE: %@\n平均フレームレート: %@";
 
 "PATCH_INSTALLATION_WAITING" = "ダウンロード終了を待っています…";

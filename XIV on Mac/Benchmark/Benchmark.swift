@@ -21,10 +21,35 @@ public enum BenchmarkType: UInt8 {
 
 // Some options/features have only been tested against
 // specific benchmarks.
-public enum BenchmarkVersion {
+public enum BenchmarkVersion: CaseIterable {
     case unknown
     case endwalker
     case dawntrail
+    case evercold
+
+    // The launcher executable in the root of the benchmark folder
+    var launcherExecutable: String? {
+        switch self {
+        case .unknown: return nil
+        case .endwalker: return "ffxiv-endwalker-bench.exe"
+        case .dawntrail: return "ffxiv-dawntrail-bench.exe"
+        case .evercold: return "ffxiv-evercold-bench.exe"
+        }
+    }
+
+    // Whether the benchmark lets you pick a saved character appearance and a costume.
+    var supportsCasting: Bool {
+        return self == .dawntrail || self == .evercold
+    }
+
+    // The INI file the game executable reads its settings from and writes its results to.
+    // The game looks for the launcher (e.g. ../ffxiv-evercold-bench.exe) next to its own folder and uses
+    // ffxivbenchmarklauncher.ini beside it. If the launcher isn't found (say, because it was renamed),
+    // the game silently falls back to a fresh INI in its own game/ folder and ignores ours.
+    func gameINIFile(in folder: URL) -> URL {
+        return folder.appendingPathComponent(
+            "ffxivbenchmarklauncher.ini", isDirectory: false)
+    }
 }
 
 public enum BenchmarkCostumes: UInt8, Equatable, CaseIterable {
@@ -74,8 +99,8 @@ enum Benchmark {
 
     // MOST but not all of these arguments are only honored at the command line, and ignored in the INI file.
     // Note that SYS.ScreenMode is required but omitted here; we dynamically fill that in before use below.
+    // SYS.Language and SYS.Region are also omitted. They use XoM's settings.
     private static let args: [String] = [
-        "SYS.Language=1",
         "SYS.Fps=0",
         "SYS.WaterWet_DX11=1",
         "SYS.OcclusionCulling_DX11=0",
@@ -199,27 +224,25 @@ enum Benchmark {
     }
 
     public static func benchmarkVersion() -> BenchmarkVersion {
-        if let benchmarkPath: String = UserDefaults.standard.string(
-            forKey: benchmarkFolderPref)
-        {
-            let benchmarkFolder: URL = URL(fileURLWithPath: benchmarkPath)
-            do {
-                if try benchmarkFolder.appendingPathComponent(
-                    "ffxiv-dawntrail-bench.exe", isDirectory: false
-                ).checkResourceIsReachable() {
-                    return .dawntrail
-                }
-            } catch {
-            }
-            do {
-                if try benchmarkFolder.appendingPathComponent(
-                    "ffxiv-endwalker-bench.exe", isDirectory: false
-                ).checkResourceIsReachable() {
-                    return .endwalker
-                }
-            } catch {
-            }
+        guard
+            let benchmarkPath: String = UserDefaults.standard.string(
+                forKey: benchmarkFolderPref)
+        else {
+            return .unknown
+        }
+        return benchmarkVersion(
+            folder: URL(fileURLWithPath: benchmarkPath, isDirectory: true))
+    }
 
+    public static func benchmarkVersion(folder: URL) -> BenchmarkVersion {
+        // Newest first, in case a folder somehow contains more than one launcher.
+        for version in BenchmarkVersion.allCases.reversed() {
+            guard let exe = version.launcherExecutable else { continue }
+            if (try? folder.appendingPathComponent(exe, isDirectory: false)
+                .checkResourceIsReachable()) ?? false
+            {
+                return version
+            }
         }
         return .unknown
     }
@@ -249,19 +272,19 @@ enum Benchmark {
             return iniFile
         }
 
-        iniFile = INIFileDecoder.decode(iniFileContents)
-        guard let evnSection: INIFileSection = iniFile.sections["EVN"] else {
-            Log.error("Bench: Could not find EVN section in default INI file")
-            return iniFile
+        // The language and region are set in launchFrom, for both default and existing settings.
+        return INIFileDecoder.decode(iniFileContents)
+    }
+
+    // The Benchmark's region is not a language. That would be far too logical, so instead
+    // it uses its own mapping. Decompilation of the official Benchmark launcher revealed:
+    // 1 = Japan, 2 = North America, 3 = Europe, 4 = China, 5 = Korea
+    private static var benchmarkRegion: Int {
+        switch Settings.language {
+        case .japanese: return 1
+        case .english: return 2
+        case .german, .french: return 3
         }
-
-        // EVN contains all of the default operating parameters
-        evnSection.setValue(
-            key: "LANGUAGE", value: String(Settings.language.rawValue))
-        evnSection.setValue(
-            key: "REGION", value: String(Settings.language.rawValue))  // These two seem to have to match? At least for English, might need more region testing.
-
-        return iniFile
     }
 
     public static func launchFrom(
@@ -271,8 +294,8 @@ enum Benchmark {
         Log.information("Benchmark started on folder: \(folder.path)")
         let benchmarkExe = folder.appendingPathComponent("game/ffxiv_dx11.exe")
             .path
-        let iniFilePath: URL = folder.appendingPathComponent(
-            "ffxivbenchmarklauncher.ini")
+        let version = benchmarkVersion(folder: folder)
+        let iniFilePath: URL = version.gameINIFile(in: folder)
 
         var iniFile: INIFile = INIFile()
         if !shouldSetDefaults {
@@ -310,41 +333,74 @@ enum Benchmark {
                 screenMode = String(
                     FFXIVCFGDisplay_ScreenMode.Borderless.rawValue)
                 // It's not actually important to set these in Borderless, but if you don't it displays lies.
-                if let mainScreenFrame = await MainActor.run(body: {
-                    NSScreen.main?.frame
+                // Wine puts the borderless window on the primary display (the one with the menu bar),
+                // which is screens.first. NSScreen.main is whichever screen has the key window, so
+                // with XIV on Mac on another display it would report that display's size instead.
+                if let (frame, scale) = await MainActor.run(body: {
+                    NSScreen.screens.first.map {
+                        ($0.frame, $0.backingScaleFactor)
+                    }
                 }) {
-                    let retina: Bool = Wine.retina
-                    screenWidth = String(
-                        Int(mainScreenFrame.width) * (retina ? 2 : 1))
-                    screenHeight = String(
-                        Int(mainScreenFrame.height) * (retina ? 2 : 1))
+                    let factor: CGFloat = Wine.retina ? scale : 1
+                    screenWidth = String(Int(frame.width * factor))
+                    screenHeight = String(Int(frame.height * factor))
                 }
             }
             evnSection.setValue(key: "SCREENWIDTH_DX11", value: screenWidth)
             evnSection.setValue(key: "SCREENHEIGHT_DX11", value: screenHeight)
         }
 
-        if options.mode == .benchmark {
-            if let castingSection: INIFileSection = iniFile.sections["CASTING"]
-            {
-                if let appearanceSlot = options.appearanceSlot {
-                    castingSection.setValue(
-                        key: "CASTING_SAVEDATAINDEX",
-                        value: String(appearanceSlot))
-                }
-                castingSection.setValue(
-                    key: "CASTING_EQUIPMENT",
-                    value: String(options.costume.rawValue))
-            }
+        if let evnSection: INIFileSection = iniFile.sections["EVN"] {
+            // The language must also be set here. When it is missing, Evercold falls back to Japanese,
+            // even if SYS.Language is passed on the command line.
+            evnSection.setValue(
+                key: "LANGUAGE", value: String(Settings.language.rawValue))
+            evnSection.setValue(
+                key: "REGION", value: String(benchmarkRegion))
         }
+
+        if options.mode == .benchmark {
+            // The game reads the appearance and costume from here. The section may be missing,
+            // for example when the game created the INI itself.
+            let castingSection: INIFileSection =
+                iniFile.sections["CASTING"]
+                ?? {
+                    let newSection = INIFileSection(name: "CASTING")
+                    iniFile.addSection(newSection: newSection)
+                    return newSection
+                }()
+            // Slot 0 is the default appearance (the benchmark's built-in hero character).
+            castingSection.setValue(
+                key: "CASTING_SAVEDATAINDEX",
+                value: String(options.appearanceSlot ?? 0))
+            castingSection.setValue(
+                key: "CASTING_EQUIPMENT",
+                value: String(options.costume.rawValue))
+        }
+
+        // Clear out the results of any earlier run, so a cancelled or failed run doesn't report stale results.
+        iniFile.removeSection(name: "SCORE")
+        iniFile.sections["STATUS"]?.setValue(key: "STATUS_CANCEL", value: "0")
 
         let modifiedINIContents = try INIFileEncoder.encode(iniFile)
         try modifiedINIContents.write(
             to: iniFilePath, atomically: true, encoding: .utf8)
         var finalArgs = args
+        finalArgs.append("SYS.Language=\(Settings.language.rawValue)")
+        finalArgs.append("SYS.Region=\(benchmarkRegion)")
         finalArgs.append("SYS.ScreenMode=\(screenMode)")
         finalArgs.append("SYS.ScreenWidth=\(screenWidth)")
         finalArgs.append("SYS.ScreenHeight=\(screenHeight)")
+        if version == .evercold {
+            // New in Evercold: the size used for (borderless) full screen modes.
+            finalArgs.append("SYS.FullScreenWidth=\(screenWidth)")
+            finalArgs.append("SYS.FullScreenHeight=\(screenHeight)")
+            // In Dawntrail (and maybe earlier?) SYS.UiAssetType was set to 0 by default, it wrote that
+            // in its .cfg file to. In Evercold for some reason, this causes the Character Creator to display 
+            // all black. The official benchmark launcher always passes an override of 1 for this setting, so
+            // we will too
+            finalArgs.append("SYS.UiAssetType=1")
+        }
         if options.mode == .characterCreator {
             finalArgs.append("Bench.CharacterCreation=1")
         }
@@ -354,18 +410,51 @@ enum Benchmark {
             blocking: true)
         guard options.mode == .benchmark else { return nil }
         let iniContents = try String(contentsOf: iniFilePath, encoding: .utf8)
-        guard
-            let score = iniContents.range(
-                of: #"(?<=SCORE=)\d+"#, options: .regularExpression),
-            let fps = iniContents.range(
-                of: #"(?<=SCORE_FPSAVERAGE=)[\d.]+"#,
-                options: .regularExpression)
+        let resultsINI = INIFileDecoder.decode(iniContents)
+        guard let scoreSection = resultsINI.sections["SCORE"],
+            let score = scoreSection.contents["SCORE"],
+            let fps = scoreSection.contents["SCORE_FPSAVERAGE"]
         else {
+            if resultsINI.sections["STATUS"]?.contents["STATUS_CANCEL"] == "1" {
+                // The run was cancelled before it finished, so there's nothing to report.
+                Log.information("Benchmark: Run was cancelled")
+                return nil
+            }
+            Log.error(
+                "Benchmark: No results found in \(iniFilePath.path)")
             throw CocoaError(.fileReadCorruptFile)
         }
+        let formattedFPS =
+            Double(fps).map { String(format: "%.2f", $0) } ?? fps
         return String(
             format: NSLocalizedString("BENCHMARK_RESULT", comment: ""),
-            String(iniContents[score]), String(iniContents[fps]))
+            score, formattedFPS)
+    }
+
+    // The appearance slot and costume currently chosen in the INI. The character creator
+    // writes these when you pick a saved character and outfit, then exits. 
+    // Slot 0 means the default (Derplander) appearance. 
+    // If we don't recognize the value written there we ignore it.
+    public static func castingSelection(folder: URL) -> (
+        slot: Int?, costume: BenchmarkCostumes?
+    ) {
+        let iniFilePath = benchmarkVersion(folder: folder).gameINIFile(
+            in: folder)
+        guard
+            let iniContents = try? String(
+                contentsOf: iniFilePath, encoding: .utf8),
+            let castingSection = INIFileDecoder.decode(iniContents).sections[
+                "CASTING"]
+        else {
+            return (nil, nil)
+        }
+        let slot = castingSection.contents["CASTING_SAVEDATAINDEX"]
+            .flatMap { Int($0) }
+            .flatMap { $0 >= 0 ? $0 : nil }
+        let costume = castingSection.contents["CASTING_EQUIPMENT"]
+            .flatMap { UInt8($0) }
+            .flatMap { BenchmarkCostumes(rawValue: $0) }
+        return (slot, costume)
     }
 
     static func check(folder: URL?) -> Bool {
@@ -373,16 +462,7 @@ enum Benchmark {
         guard let folder = folder else {
             return false
         }
-        guard
-            fm.fileExists(
-                atPath: folder.appendingPathComponent(
-                    "ffxiv-endwalker-bench.exe"
-                ).path)
-                || fm.fileExists(
-                    atPath: folder.appendingPathComponent(
-                        "ffxiv-dawntrail-bench.exe"
-                    ).path)
-        else {
+        guard benchmarkVersion(folder: folder) != .unknown else {
             return false
         }
         guard
