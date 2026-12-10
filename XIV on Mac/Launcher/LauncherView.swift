@@ -14,6 +14,8 @@ private enum LoginField { case username, password, oneTimePassword }
 struct LauncherView: View {
     @ObservedObject var model: LauncherModel
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var confirmAutoLogin = false
     @FocusState private var focusedField: LoginField?
 
@@ -40,6 +42,7 @@ struct LauncherView: View {
         .padding(.bottom, 24)
         .padding(.top, 12)
         .frame(width: 1016, height: 624)
+        .overlay { snowflakeOverlay }
         .modifier(AppWindowBackground())
         .tint(XOMStyle.accent)
         .notice($model.notice)
@@ -100,6 +103,79 @@ struct LauncherView: View {
         } message: {
             Text("AUTOLOGIN_INFORMATIVE")
         }
+    }
+
+    private var snowflakeOverlay: some View {
+        Group {
+            if reduceMotion {
+                snowflakes()
+            } else {
+                let interval: TimeInterval = 1.15
+                TimelineView(.periodic(from: .now, by: interval)) { timeline in
+                    let phase = Int(timeline.date.timeIntervalSinceReferenceDate / interval) % 3
+                    snowflakes(twinkle: phase)
+                        .animation(.easeInOut(duration: 0.72), value: phase)
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func snowflakes(twinkle: Int? = nil) -> some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            let height = geometry.size.height
+
+            snowflake("WinterSnowflakeDendrite", size: 25, angle: -10, lit: twinkle == 1)
+                .position(x: width * 0.316, y: height * 0.037)
+            snowflake("WinterSnowflakeCrystal", size: 16, angle: 13)
+                .position(x: width * 0.505, y: height * 0.049)
+            snowflake("WinterSnowflakeDendrite", size: 24, angle: 18, lit: twinkle == 2)
+                .position(x: width * 0.739, y: height * 0.041)
+            snowflake("WinterSnowflakeCrystal", size: 33, angle: -15, lit: twinkle == 0)
+                .position(x: width * 0.951, y: height * 0.034)
+
+            snowflake("WinterSnowflakeCrystal", size: 15, angle: 19)
+                .position(x: width * 0.012, y: height * 0.264)
+            snowflake("WinterSnowflakeDendrite", size: 17, angle: -17, lit: twinkle == 0)
+                .position(x: width * 0.012, y: height * 0.653)
+            snowflake("WinterSnowflakeCrystal", size: 16, angle: 9, lit: twinkle == 2)
+                .position(x: width * 0.986, y: height * 0.397)
+            snowflake("WinterSnowflakeDendrite", size: 15, angle: -8)
+                .position(x: width * 0.987, y: height * 0.791)
+
+            snowflake("WinterSnowflakeDendrite", size: 18, angle: -10)
+                .position(x: width * 0.666, y: height * 0.228)
+            snowflake("WinterSnowflakeCrystal", size: 17, angle: 22, lit: twinkle == 1)
+                .position(x: width * 0.666, y: height * 0.586)
+            snowflake("WinterSnowflakeDendrite", size: 14, angle: -21)
+                .position(x: width * 0.338, y: height * 0.745)
+            snowflake("WinterSnowflakeCrystal", size: 30, angle: 16, lit: twinkle == 2)
+                .position(x: width * 0.562, y: height * 0.954)
+        }
+    }
+
+    // Snowflake 7 and Snowflake 9 by Arvin61r58, Openclipart (CC0).
+    // https://openclipart.org/detail/189586/snowflake-7
+    // https://openclipart.org/detail/189610/snowflake-9
+    private func snowflake(
+        _ asset: String, size: CGFloat, angle: Double, lit: Bool = false
+    ) -> some View {
+        Image(decorative: asset)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .colorMultiply(
+                colorScheme == .light
+                    ? Color(red: 0.39, green: 0.54, blue: 0.71)
+                    : Color(red: 0.82, green: 0.91, blue: 1))
+            .scaleEffect(lit ? 1.15 : 1)
+            .rotationEffect(.degrees(angle + (lit ? 6 : 0)))
+            .shadow(color: .cyan.opacity(lit ? 0.4 : 0), radius: 4)
+            .opacity(lit ? 0.92 : 0.31)
     }
 
     private func newsPanel(
