@@ -8,6 +8,117 @@
 import Foundation
 import SwiftUI
 
+/// The on-disk layout of an `FFXIV_CHARA_*.dat` character profile. The layout depends on the
+/// format version stored in the header, and it isn't strictly tied to game version/expac. By which I mean, they don't
+/// bump the version for every expac automatically, and they have previously bumped it more than once in a single expac.
+/// Old versions stick around until they're saved over, but that can be a long time so we maintain support for versions we've previously seen.
+/// This format isn't published anywhere as far as I know, so this parsing is based on reverse engineering.
+///
+/// Every version seen so far starts with the same 16-byte header:
+///
+///     0x00  u32  Magic, always 0x2013FF14
+///     0x04  u32  Format version. I'm assuming this is u32 because the other half has always been 0
+///     0x08  u32  Unknownm seens to change on every save, so probably a checksum.
+///     0x0C  u32  Unknown, always zero so far
+///
+/// After that come the appearance block (size varies in different versions), a u32 Unix timestamp of when the profile was saved, and a
+/// null-padded name buffer that runs to the end of the file.
+///
+/// To support a new version, add a layout below and map its version in `layout(forVersion:)`.
+struct CharacterProfileLayout {
+    static let magic: UInt32 = 0x2013_FF14
+    static let magicOffset = 0x00
+    static let versionOffset = 0x04
+    static let appearanceOffset = 0x10
+
+    /// Size of the appearance block that starts at `appearanceOffset`.
+    let appearanceSize: Int
+    /// Size of the whole file.
+    let fileSize: Int
+
+    var timestampOffset: Int { Self.appearanceOffset + appearanceSize }
+    var nameOffset: Int { timestampOffset + 4 }
+    var nameLength: Int { fileSize - nameOffset }
+
+    /// Versions 8 and earlier (4, 5, 7 and 8 have been seen (by me) in the wild)
+    static let legacy = CharacterProfileLayout(appearanceSize: 28, fileSize: 212)
+
+    /// Version 9 first seen in Evercold Benchmark.
+    static let v9 = CharacterProfileLayout(appearanceSize: 60, fileSize: 244)
+
+    static func layout(forVersion version: UInt32) -> CharacterProfileLayout? {
+        switch version {
+        case ...8: return .legacy
+        case 9: return .v9
+        default: return nil
+        }
+    }
+}
+
+/// A character profile file
+struct CharacterProfileFile {
+    let version: UInt32
+    let appearance: CharacterAppearanceData
+    let name: String
+
+    enum ParseError: Error, CustomStringConvertible {
+        case badMagic(UInt32?)
+        case unsupportedVersion(UInt32?)
+        case truncated(size: Int, expected: Int)
+
+        var description: String {
+            switch self {
+            case .badMagic(let magic):
+                return "bad magic \(magic.map { String(format: "0x%08X", $0) } ?? "(missing)")"
+            case .unsupportedVersion(let version):
+                return "unsupported format version \(version.map(String.init) ?? "(missing)")"
+            case .truncated(let size, let expected):
+                return "file is \(size) bytes, expected \(expected)"
+            }
+        }
+    }
+
+    init(data: Data) throws {
+        let magic = data.littleEndianUInt32(at: CharacterProfileLayout.magicOffset)
+        guard magic == CharacterProfileLayout.magic else {
+            throw ParseError.badMagic(magic)
+        }
+        let version = data.littleEndianUInt32(at: CharacterProfileLayout.versionOffset)
+        guard let version, let layout = CharacterProfileLayout.layout(forVersion: version)
+        else {
+            throw ParseError.unsupportedVersion(version)
+        }
+        guard data.count >= layout.fileSize else {
+            throw ParseError.truncated(size: data.count, expected: layout.fileSize)
+        }
+
+        self.version = version
+        self.appearance = CharacterAppearanceData(
+            rawData: data.withUnsafeBytes {
+                $0.loadUnaligned(
+                    fromByteOffset: CharacterProfileLayout.appearanceOffset,
+                    as: CharacterAppearanceDataRaw.self)
+            })
+
+        // Names are optional, so the buffer may be all zeroes.
+        let nameStart = data.startIndex + layout.nameOffset
+        let nameBytes = data[nameStart..<nameStart + layout.nameLength]
+            .prefix { $0 != 0 }
+        self.name = String(nameBytes.map { Character(UnicodeScalar($0)) })
+    }
+}
+
+extension Data {
+    fileprivate func littleEndianUInt32(at offset: Int) -> UInt32? {
+        guard offset >= 0, offset + 4 <= count else { return nil }
+        return withUnsafeBytes {
+            UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self))
+        }
+    }
+}
+
+/// The start of the appearance block. We've only mapped out as much of it as we need for display in XoM, plus
+/// some "easy"/obvious fields. So far this has remained consistent in every version of the file I've seen.
 struct CharacterAppearanceDataRaw {
     // We do NOT directly declare these as their enums if available, because raw values that don't
     // fit within the enum will cause runtime crashes in the event of a corrupt file.
@@ -179,34 +290,13 @@ struct CharacterDataSlot: Identifiable, Comparable {
             .contentModificationDateKey
         ]).contentModificationDate
 
-        if let fileHandle: FileHandle = try? FileHandle(forReadingFrom: path) {
-            try? fileHandle.seek(toOffset: 0x10)  // Start of appearance section
-            if let rawCharacterData: Data = try? fileHandle.read(
-                upToCount: MemoryLayout<CharacterAppearanceDataRaw>.size),
-                rawCharacterData.count
-                    == MemoryLayout<CharacterAppearanceDataRaw>.size
-            {
-                // Get the attributes. Copy the value out while the buffer is still valid
-                let rawCharacter: CharacterAppearanceDataRaw =
-                    rawCharacterData.withUnsafeBytes {
-                        $0.loadUnaligned(as: CharacterAppearanceDataRaw.self)
-                    }
-                appearanceData = CharacterAppearanceData(rawData: rawCharacter)
-
-                // Get the name/comment, if any
-                try? fileHandle.seek(toOffset: 0x30)  // User name starts 48 bytes in
-                if let characterData: Data = try? fileHandle.read(
-                    upToCount: 212)  // Files are only 212 bytes total.
-                {
-                    var characterName: String = ""
-                    for oneByte in characterData {
-                        if oneByte == 0 { break }
-                        characterName.append(String(UnicodeScalar(oneByte)))
-                    }
-                    // Names in these files are optional so it might be blank.
-                    name = characterName
-                }
-            }
+        do {
+            let profile = try CharacterProfileFile(data: Data(contentsOf: path))
+            appearanceData = profile.appearance
+            name = profile.name
+        } catch {
+            Log.warning(
+                "Couldn't read character profile \(path.lastPathComponent): \(error)")
         }
     }
 }
