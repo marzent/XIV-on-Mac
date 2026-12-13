@@ -27,7 +27,12 @@ export CCACHE_BASEDIR="$root"
 export CCACHE_COMPILERCHECK=${CCACHE_COMPILERCHECK:-content}
 export CCACHE_MAXSIZE=${CCACHE_MAXSIZE:-10G}
 export CC="ccache ${CC:-clang}"
+export aarch64_CC="ccache ${aarch64_CC:-aarch64-w64-mingw32-clang}"
+# The Nix wrapper forces frame pointers, which trips LLVM's AArch64 SEH
+# backend on Wine's aligned inline-assembly RTTI data (LLVM issue 47432).
+export aarch64_CFLAGS="-fomit-frame-pointer -momit-leaf-frame-pointer ${aarch64_CFLAGS:-}"
 export x86_64_CC="ccache ${x86_64_CC:-x86_64-w64-mingw32-gcc}"
+export i386_CC="ccache ${i386_CC:-i686-w64-mingw32-gcc}"
 
 configure_wine() {
     mkdir -p "$buildDir"
@@ -44,10 +49,14 @@ configureEnvironmentFile="$buildDir/.configure-environment"
 configureEnvironment=$(printf '%s\n' \
     "configureFlags=${configureFlags:-}" \
     "CC=$CC" \
+    "aarch64_CC=$aarch64_CC" \
     "x86_64_CC=$x86_64_CC" \
+    "i386_CC=$i386_CC" \
     "CFLAGS=${CFLAGS:-}" \
     "CROSSCFLAGS=${CROSSCFLAGS:-}" \
-    "x86_64_CFLAGS=${x86_64_CFLAGS:-}")
+    "aarch64_CFLAGS=${aarch64_CFLAGS:-}" \
+    "x86_64_CFLAGS=${x86_64_CFLAGS:-}" \
+    "i386_CFLAGS=${i386_CFLAGS:-}")
 needsClean=false
 needsConfigure=false
 if [[ ! -f "$buildDir/config.status" ]]; then

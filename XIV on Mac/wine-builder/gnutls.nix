@@ -5,7 +5,7 @@ let
   libidn2 = pkgs.libidn2.overrideAttrs (oldAttrs: {
     buildInputs = builtins.filter (input: input != pkgs.libiconv) oldAttrs.buildInputs ++ [ libiconv ];
     preConfigure = ''
-      export CFLAGS="-O3 -march=native -mno-avx"
+      export CFLAGS="-O3"
       export CPPFLAGS="-I${libiconv}/include $CPPFLAGS"
       export LDFLAGS="-L${libiconv}/lib -Wl,-rpath,${libiconv}/lib $LDFLAGS"
     '';
@@ -14,29 +14,24 @@ in
 
 pkgs.stdenv.mkDerivation rec {
   pname = "gnutls";
-  version = "3.8.6";
+  version = "3.8.14";
 
   src = pkgs.fetchurl {
     url = "mirror://gnupg/gnutls/v${pkgs.lib.versions.majorMinor version}/gnutls-${version}.tar.xz";
-    hash = "sha256-LhWIquU8sy1Dk38fTsoo/r2cDHqhc0/F3WGn6B4OvN0=";
+    hash = "sha256-fi0lgHH125Ygqn/zQlkzHQBPe+r6PrGFYM+vYKz78Co=";
   };
 
   outputs = [ "bin" "dev" "out" ];
   outputInfo = "devdoc";
   outputDoc  = "devdoc";
 
-  patches = [
-    (pkgs.fetchpatch2 {
-      name = "revert-dlopen-compression.patch";
-      url = "https://gitlab.com/gnutls/gnutls/-/commit/8584908d6b679cd4e7676de437117a793e18347c.diff";
-      revert = true;
-      hash = "sha256-r/+Gmwqy0Yc1LHL/PdPLXlErUBC5JxquLzCBAN3LuRM=";
-    })
-  ];
-
   preConfigure =''
     patchShebangs .
-    export CFLAGS="-O3 -march=native -mno-avx -Wno-implicit-int"
+    # Use gnulib's strchrnul replacement: the macOS 15.4 system symbol cannot
+    # be called directly while supporting older deployment targets.
+    export ac_cv_func_strchrnul=no
+    export gl_cv_onwards_func_strchrnul=future
+    export CFLAGS="-O3 -Wno-implicit-int"
   '';
 
   configureFlags = [
@@ -44,11 +39,17 @@ pkgs.stdenv.mkDerivation rec {
     "--enable-fast-install"
     "--disable-libdane"
     "--without-p11-kit"
+    # Keep compression libraries directly linked and relocatable instead of
+    # using GnuTLS's default dlopen-based soname discovery.
+    "--with-zlib=link"
+    "--without-brotli"
+    "--without-zstd"
     "--disable-doc"
     "--disable-tests"
   ];
 
   enableParallelBuilding = true;
+  hardeningDisable = [ "trivialautovarinit" ];
 
   dontAddExtraLibs = true;
 

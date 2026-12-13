@@ -1,16 +1,21 @@
-{ 
+{
+  # Pinned to the nixpkgs-26.11 channel revision current as of 2026-12-12.
   pkgs ? import (fetchTarball {
-    url = "https://github.com/NixOS/nixpkgs/archive/1e67485f1727d2f653b370efaaac93434ba2899b.tar.gz";
-    sha256 = "1yv7i068yh8ji7s5wyi920j2sbb40nphf3wzwv5b8z14561ifbdg";
+    url = "https://github.com/NixOS/nixpkgs/archive/5160d23fef324a7b170031828ec09dba6cf78e31.tar.gz";
+    sha256 = "15wcyvmr3c0hhmlidxsrvp3ln6a57d50wbp4565sihwzrxj8wldw";
   }) {
-    system = "x86_64-darwin";
+    system = "aarch64-darwin";
   },
   pkgsCross ? pkgs.pkgsCross,
   darwinMinVersion ? "13.5"
 }:
 
 let
-  mingwGccs = with pkgsCross; [ mingwW64.windows.crossThreadsStdenv.cc ]; # mingw32.windows.crossThreadsStdenv.cc ];
+  mingwGccs = with pkgsCross; [
+    mingw-msvcrt-x86_64.windows.crossThreadsStdenv.cc
+    mingw-msvcrt-i686.windows.crossThreadsStdenv.cc
+    mingw-ucrt-aarch64.windows.crossThreadsStdenv.cc
+  ];
   setupHookDarwin = pkgs.makeSetupHook {
     name = "darwin-mingw-hook";
     substitutions = {
@@ -50,7 +55,7 @@ let
       buildInputs = [ target_sdk darwinMinVersionHook ];
       configureFlags = oldAttrs.configureFlags ++ [ "--enable-relocatable" ];
       preConfigure = ''
-        export CFLAGS="-O3 -march=native -mno-avx"
+        export CFLAGS="-O3"
       '';
     });
   gettext = pkgs.gettext.overrideAttrs (oldAttrs: {
@@ -58,7 +63,7 @@ let
     configureFlags = oldAttrs.configureFlags ++ [ "--enable-relocatable" ];
     patches = builtins.filter (patch: builtins.match ".*absolute-paths.diff" (toString patch) == null) oldAttrs.patches;
     preConfigure = ''
-      export CFLAGS="-O3 -march=native -mno-avx -Wno-error=unguarded-availability-new"
+      export CFLAGS="-O3 -Wno-error=unguarded-availability-new"
       export gl_cv_onwards_func_strchrnul="future OS version"
     '';
   });
@@ -72,12 +77,12 @@ let
   });
   SDL2 = pkgs.SDL2.overrideAttrs (oldAttrs: {
     buildInputs = builtins.filter (dep: dep != null) oldAttrs.buildInputs ++ [ target_sdk darwinMinVersionHook libiconv ];
-    preConfigure =''export CFLAGS="-O3 -march=native -mno-avx"'';
+    preConfigure =''export CFLAGS="-O3"'';
   });
 in
 pkgs.stdenv.mkDerivation rec {
   pname = "ff-wine";
-  version = "11.17.0";
+  version = "12.0-rc2";
 
   # nix-build.sh builds directly from ./source for every build.
   src = null;
@@ -115,10 +120,12 @@ pkgs.stdenv.mkDerivation rec {
 
   preConfigure = ''
     export CC="clang"
-    export CFLAGS="-O2 -march=nehalem -msse4.2 -mtune=haswell -mno-avx -Wno-int-conversion"
-    export CROSSCFLAGS="-s -O2 -march=nehalem -msse4.2 -mtune=haswell -mno-avx"
+    export CFLAGS="-O2 -Wno-int-conversion"
+    export CROSSCFLAGS="-s -O2"
+    export x86_64_CFLAGS="-s -O2 -march=nehalem -msse4.2 -mtune=haswell -mno-avx"
     export ac_cv_lib_soname_vulkan=""
     export ac_cv_lib_soname_MoltenVK="libMoltenVK.dylib"
+    export NIX_LDFLAGS="${pkgs.llvmPackages.compiler-rt-libc}/lib/darwin/libclang_rt.osx.a ''${NIX_LDFLAGS:-}"
     $CC --version
   '';
 
@@ -136,7 +143,7 @@ pkgs.stdenv.mkDerivation rec {
 
   configureFlags = [
     "--disable-option-checking"
-    "--enable-win64" # "--enable-archs=x86_64,i386"
+    "--enable-archs=aarch64,x86_64,i386"
     "--disable-tests"
     "--disable-ir50_32"
     "--without-alsa"
