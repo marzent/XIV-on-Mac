@@ -5,6 +5,7 @@
 //  Created by Chris Backas on 1/14/23.
 //
 
+import Combine
 import SeeURL
 import SwiftUI
 
@@ -116,11 +117,23 @@ extension SettingsGeneralTabView {
         }
 
         @Published var platform: FFXIVPlatform = Settings.platform {
-            didSet { Settings.platform = platform }
+            didSet { if platform != Settings.platform { Settings.platform = platform } }
         }
 
         @Published var freeTrial: Bool = Settings.freeTrial {
-            didSet { Settings.freeTrial = freeTrial }
+            didSet { if freeTrial != Settings.freeTrial { Settings.freeTrial = freeTrial } }
+        }
+
+        private var profileObserver: AnyCancellable?
+
+        init() {
+            profileObserver = NotificationCenter.default
+                .publisher(for: Settings.accountProfileChanged)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    self?.platform = Settings.platform
+                    self?.freeTrial = Settings.freeTrial
+                }
         }
 
         @Published var limitDownloadEnabled: Bool = HTTPClient.maxSpeed > 0 {
