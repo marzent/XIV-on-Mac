@@ -106,6 +106,7 @@ final class LauncherModel: ObservableObject {
         username = saved?.0?.username ?? ""
         password = saved?.0?.password ?? ""
         accounts = saved?.1 ?? []
+        Settings.activateAccountProfile(username: username)
         configureOTP()
         if Util.getXOMRuntimeEnvironment() == .appleSiliconNative
             && !Util.rosettaIsInstalled()
@@ -238,6 +239,7 @@ final class LauncherModel: ObservableObject {
         username = account.username
         password = account.password
         oneTimePassword = ""
+        Settings.activateAccountProfile(username: username)
         configureOTP(force: true)
     }
 
@@ -284,6 +286,7 @@ final class LauncherModel: ObservableObject {
             needsFirstAid = true
             return
         }
+        Settings.activateAccountProfile(username: username)
         Settings.credentials = LoginCredentials(
             username: username, password: password,
             oneTimePassword: oneTimePassword.isEmpty ? nil : oneTimePassword)

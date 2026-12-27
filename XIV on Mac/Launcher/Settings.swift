@@ -37,6 +37,7 @@ public enum Settings {
         }
         set {
             UserDefaults.standard.set(newValue.rawValue, forKey: platformKey)
+            saveAccountProfile()
             syncToXL()
             Wine.addReg(
                 key: "HKEY_CURRENT_USER\\Software\\Wine",
@@ -108,8 +109,42 @@ public enum Settings {
         }
         set {
             UserDefaults.standard.set(newValue, forKey: freeTrialKey)
+            saveAccountProfile()
             syncToXL()
         }
+    }
+
+    static let accountProfileChanged = Notification.Name("AccountProfileChanged")
+    private static let accountProfilesKey = "AccountProfiles"
+    private static var profileUsername: String?
+
+    static func activateAccountProfile(username: String) {
+        guard !username.isEmpty, username != profileUsername else { return }
+        profileUsername = username
+        let profiles = UserDefaults.standard.dictionary(forKey: accountProfilesKey)
+        guard let profile = profiles?[username] as? [String: Any] else {
+            saveAccountProfile()
+            return
+        }
+        if let raw = profile["Platform"] as? Int,
+            let stored = FFXIVPlatform(rawValue: UInt8(raw)), stored != platform
+        {
+            platform = stored
+        }
+        if let stored = profile["FreeTrial"] as? Bool, stored != freeTrial {
+            freeTrial = stored
+        }
+        NotificationCenter.default.post(name: accountProfileChanged, object: nil)
+    }
+
+    private static func saveAccountProfile() {
+        guard let username = profileUsername else { return }
+        var profiles =
+            UserDefaults.standard.dictionary(forKey: accountProfilesKey) ?? [:]
+        profiles[username] = [
+            "Platform": Int(platform.rawValue), "FreeTrial": freeTrial,
+        ]
+        UserDefaults.standard.set(profiles, forKey: accountProfilesKey)
     }
 
     private static let verboseLoggingKey = "VerboseLogging"
